@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChangeStreet: watch OpenStreetMap being drawn, live</title>
+<meta name="description" content="Watch the world map being drawn live: every OpenStreetMap changeset becomes a pulse of light where it happened.">
+<meta name="author" content="iooner">
+<link rel="canonical" href="https://changestreet.iooner.io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ChangeStreet">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:title" content="ChangeStreet: watch OpenStreetMap being drawn, live">
+<meta property="og:description" content="Watch the world map being drawn live: every OpenStreetMap changeset becomes a pulse of light where it happened.">
+<meta property="og:url" content="https://changestreet.iooner.io/">
+<meta property="og:image" content="https://changestreet.iooner.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A dark world map dotted with coloured points of light, one per OpenStreetMap changeset.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ChangeStreet: watch OpenStreetMap being drawn, live">
+<meta name="twitter:description" content="Watch the world map being drawn live: every OpenStreetMap changeset becomes a pulse of light where it happened.">
+<meta name="twitter:image" content="https://changestreet.iooner.io/og-image.png">
+<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1216" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1216'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%235fd3a8' stroke-width='1.5' opacity='.45'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%235fd3a8' stroke-width='1.8' opacity='.75'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%235fd3a8'/%3E%3C/svg%3E">
+<style>
+/* Plan : carte à gauche, fil des contributions à droite (dessous sur mobile), compteurs, éditeurs + explications. */
+:root{color-scheme:light;--bg:#f3f5f1;--panel:#fff;--ink:#10201c;--mute:#5a6a66;--line:#d7dfda;--sea:#e7edea;--land:#c9d4ce;--grat:#d3dcd7;--accent:#0f8a63;
+--id:#0f8a63;--josm:#c2410c;--sc:#6a48d8;--mob:#00739e;--bot:#7a858c;--oth:#a66f00;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root:not([data-mode=light]){color-scheme:dark;--bg:#0b1216;--panel:#121c22;--ink:#e6efe9;--mute:#8b9da0;--line:#1f2d35;--sea:#0d161b;--land:#1c2a31;--grat:#18242b;--accent:#5fd3a8;
+--id:#5fd3a8;--josm:#ff9a5c;--sc:#b79cff;--mob:#4cc9f0;--bot:#93a0a8;--oth:#ffd166;--warn:#f0b04a}}
+:root[data-mode=dark]{color-scheme:dark;--bg:#0b1216;--panel:#121c22;--ink:#e6efe9;--mute:#8b9da0;--line:#1f2d35;--sea:#0d161b;--land:#1c2a31;--grat:#18242b;--accent:#5fd3a8;
+--id:#5fd3a8;--josm:#ff9a5c;--sc:#b79cff;--mob:#4cc9f0;--bot:#93a0a8;--oth:#ffd166;--warn:#f0b04a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Familjen Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3vw,36px) max(4vw,16px);max-width:1320px;margin:0 auto}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px 10px;align-items:start;width:100vw;margin-inline:calc(50% - 50vw);padding-inline:max(12px,1.2vw)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;text-wrap:balance;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.go{grid-column:1/-1;display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button.ghost[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#theme{padding:0;width:44px;display:inline-grid;place-items:center}
+#lang{padding:0 14px}
+#play{min-width:8em}#snd{min-width:11.5em}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+#st{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:8px;margin-right:auto}
+#st i{width:10px;height:10px;border-radius:50%;background:var(--bot);display:inline-block;flex:none}
+#st.on i{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent)}
+#st.demo i{background:var(--warn)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:18px;width:100vw;margin-inline:calc(50% - 50vw);padding-inline:max(12px,1.2vw)}
+.figwrap{position:relative;background:var(--sea);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig{position:relative;width:100%;aspect-ratio:1.83;touch-action:pan-y;cursor:grab}
+.fig.zoomed{touch-action:none}
+.fig.drag{cursor:grabbing}
+.zoom{position:absolute;top:10px;right:10px;display:grid;gap:6px}
+.zoom button{width:44px;padding:0;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 88%,transparent);color:var(--ink);font-size:22px;line-height:1}
+.zoom button:disabled{opacity:.4;cursor:default}
+#tip{position:absolute;left:0;top:0;z-index:2;max-width:min(280px,calc(100% - 16px));padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13.5px;line-height:1.35;pointer-events:none}
+#tip.pin{pointer-events:auto}
+#tip b{display:flex;align-items:center;gap:8px;font-size:14.5px;overflow-wrap:anywhere}
+#tip b i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--c)}
+#tip .m{display:block;margin:3px 0;overflow-wrap:anywhere}
+#tip .m.none{color:var(--mute);font-style:italic}
+#tip .d{display:block;color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+#tip a{display:inline-block;margin-top:6px;padding:4px 0}
+#zhint{position:absolute;left:50%;bottom:34px;translate:-50% 0;margin:0;padding:8px 14px;border-radius:999px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+#zhint.on{opacity:1}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#badge{position:absolute;top:10px;left:10px;font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;padding:6px 9px;border-radius:6px;border:1px dashed var(--warn);color:var(--warn);background:color-mix(in srgb,var(--panel) 80%,transparent)}
+#clock{position:absolute;right:10px;bottom:8px;font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--mute);font-variant-numeric:tabular-nums}
+.feed{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;max-height:340px}
+.feed{position:relative}
+#totop{position:absolute;right:12px;bottom:12px;width:44px;padding:0;font-size:20px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.feed h2{padding:14px 16px 10px;margin:0;border-bottom:1px solid var(--line)}
+#list{list-style:none;margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;flex:1}
+#list li{display:grid;grid-template-columns:10px minmax(0,1fr);gap:2px 10px;padding:9px 16px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.35}
+#list li:last-child{border-bottom:0}
+#list li.new{animation:in .5s ease-out}
+@keyframes in{from{background:color-mix(in srgb,var(--c) 22%,transparent)}to{background:transparent}}
+#list .dot{width:10px;height:10px;border-radius:50%;background:var(--c);margin-top:4px}
+#list .who{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list .msg{grid-column:2;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+#list .msg.none{color:var(--mute);font-style:italic}
+#list .meta{grid-column:2;color:var(--mute);font-size:12.5px;display:flex;flex-wrap:wrap;gap:0 10px;font-variant-numeric:tabular-nums}
+#list .meta a{color:inherit}
+#empty{padding:18px 16px;color:var(--mute);font-size:14px;margin:0}
+h2{font-size:20px;margin:0 0 12px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.num{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.num{position:relative}
+#heart{position:absolute;top:10px;right:14px;font-style:normal;font-size:22px;line-height:1;color:#e5484d;transform-origin:center}
+#heart.b{animation:hb .5s ease-out}
+@keyframes hb{0%{transform:scale(1)}12%{transform:scale(1.4)}32%{transform:scale(1)}48%{transform:scale(1.22)}100%{transform:scale(1)}}
+.num b{display:block;font-size:clamp(24px,6vw,38px);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.num span{display:block;font-size:13px;color:var(--mute);line-height:1.3;margin-top:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card>p.sub{margin:-6px 0 12px;color:var(--mute);font-size:14px}
+.rank{display:grid;gap:6px}
+.rank .ed.co{grid-template-columns:1.5em minmax(0,9.5em) minmax(0,1fr) 3.2em}
+.rank .fl{font-size:18px;line-height:1}
+.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .ed{position:relative}
+.rank .ed.up{z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.rank .ed{display:grid;grid-template-columns:14px minmax(0,9.5em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:15px;text-align:left}
+.rank .sw{width:14px;height:14px;border-radius:50%;background:var(--c)}
+.rank .bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.rank .bar i{display:block;height:100%;width:0;background:var(--c);border-radius:99px;transition:width .6s}
+.rank .pct{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
+.how dl{margin:0;display:grid;gap:12px}
+.how dt{font-weight:700}
+.how dd{margin:2px 0 0;color:var(--mute);font-size:15px}
+footer{margin-top:28px;color:var(--mute);font-size:13px}
+footer p{margin:6px 0}
+footer a{color:var(--ink)}
+.ver{margin-left:10px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:12px;font-variant-numeric:tabular-nums}.ver:empty{display:none}
+#hint{margin:12px 0 0;color:var(--josm);font-size:15px}
+@media(min-width:900px){
+ .stage{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+ .feed{max-height:none;contain:size}
+ .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .how{grid-column:1/-1}
+ .how dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 28px}
+}
+@media(max-width:480px){
+ header{grid-template-columns:minmax(0,1fr) auto auto}
+ .go button{padding:0 16px}
+ .rank .ed{grid-template-columns:14px minmax(0,7.5em) minmax(0,1fr) 3em;gap:8px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<noscript><p style="max-width:60ch;margin:24px auto;padding:0 16px;font:16px/1.5 system-ui,sans-serif">ChangeStreet shows OpenStreetMap being edited live: every changeset becomes a pulse of light on a world map. This page needs JavaScript.<br>ChangeStreet montre OpenStreetMap en train d'être modifiée en direct : chaque envoi devient une impulsion lumineuse sur une carte du monde. Cette page a besoin de JavaScript.</p></noscript>
+<main class="band">
+<header>
+<div><h1>ChangeStreet</h1>
+<p data-i18n="intro"></p></div>
+<button id="lang" class="ghost" type="button"></button><button id="theme" class="ghost" type="button"></button>
+<div class="go"><span id="st"><i></i><span id="stt"></span></span><button id="clear" class="ghost" type="button" data-i18n="clear"></button><button id="play" class="ghost" type="button"></button><button id="snd" class="ghost" type="button" aria-pressed="false"></button></div>
+</header>
+
+<div class="stage">
+<div class="figwrap"><div class="fig" id="fig"><canvas id="base" aria-hidden="true"></canvas><canvas id="trail" aria-hidden="true"></canvas><canvas id="fx" role="img"></canvas></div><div class="zoom"><button id="zin" type="button">+</button><button id="zout" type="button">−</button><button id="zreset" type="button" hidden>⟲</button></div><p id="zhint" aria-hidden="true"></p><div id="tip" role="status" hidden></div><span id="badge" hidden data-i18n="demo" data-i18n-title="demoTitle"></span><span id="clock"></span></div>
+<aside class="feed"><h2 data-i18n="feed"></h2><ul id="list"></ul><p id="empty" data-i18n="empty"></p><button id="totop" type="button" hidden>↑</button></aside>
+</div>
+<p id="hint" hidden></p>
+
+<div class="nums">
+<div class="num"><i id="heart" aria-hidden="true" hidden>♥</i><b id="n-cs">0</b><span data-i18n="nCs"></span></div>
+<div class="num"><b id="n-ch">0</b><span data-i18n="nCh"></span></div>
+<div class="num"><b id="n-us">0</b><span data-i18n="nUs"></span></div>
+</div>
+
+<div class="grid">
+<section class="card"><h2 data-i18n="edTitle"></h2><div id="eds" class="rank"></div></section>
+<section class="card"><h2 data-i18n="coTitle"></h2><p class="sub" data-i18n="coSub"></p><div id="cos" class="rank"></div><p id="coEmpty" class="sub" data-i18n="coWait"></p></section>
+<section class="card how"><h2 data-i18n="howTitle"></h2>
+<dl>
+<div><dt data-i18n="h1t"></dt><dd data-i18n="h1d"></dd></div>
+<div><dt data-i18n="h5t"></dt><dd data-i18n="h5d"></dd></div>
+<div><dt data-i18n="h2t"></dt><dd data-i18n="h2d"></dd></div>
+<div><dt data-i18n="h3t"></dt><dd data-i18n="h3d"></dd></div>
+<div><dt data-i18n="h4t"></dt><dd data-i18n="h4d"></dd></div>
+</dl></section>
+</div>
+
+<footer><p data-i18n-html="f1"></p>
+<p data-i18n-html="f2"></p>
+<p data-i18n-html="f3"></p>
+<p>Crafted with ❤ in 🇧🇪 by <a href="https://iooner.io" target="_blank" rel="noopener">iooner</a><span class="ver" id="ver"></span></p></footer>
+</main>
+<script>window.addEventListener('error',e=>{const h=document.getElementById('hint');if(h){h.hidden=false;const fr=document.documentElement.lang==='fr';h.textContent=(fr?'Erreur : ':'Error: ')+(e.message||e)+(e.lineno?(fr?' (ligne ':' (line ')+e.lineno+')':'')}});</script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+
+// ── langues ──────────────────────────────────────────────────────────────
+const I18N={
+fr:{title:'ChangeStreet : la carte du monde se dessine en direct',
+ desc:"Regardez la carte du monde se dessiner en direct : chaque contribution à OpenStreetMap devient une impulsion lumineuse à l'endroit modifié.",
+ intro:"La carte du monde se dessine en ce moment même. Chaque groupe de modifications envoyé à OpenStreetMap allume un point à l'endroit concerné : plus il est gros, plus l'envoi est important.",
+ toLight:'Passer au thème clair',toDark:'Passer au thème sombre',langBtn:'EN',langTitle:'Switch to English',
+ tipOpen:'Voir sur OpenStreetMap',toTop:'Revenir en haut de la liste',clear:'Effacer la carte',
+ zIn:'Zoomer',zOut:'Dézoomer',zReset:'Revenir à la vue du monde',zHint:'Ctrl + molette pour zoomer',zHintMac:'⌘ + molette pour zoomer',
+ pause:'Pause',resume:'Reprendre',sndOn:'Son activé',sndOff:'Activer le son',
+ stWait:'Connexion à OpenStreetMap…',stLive:'En direct',stDemo:"Démo : l'API OpenStreetMap ne répond pas",stPaused:'En pause',
+ demo:'démo',demoTitle:"Données simulées : l'API OpenStreetMap est injoignable depuis cette page. Nouvel essai chaque minute.",
+ feed:'Dernières contributions',empty:'En attente des premières contributions…',
+ nCs:'envois par minute dans le monde',nCh:'modifications par minute (estimation)',nUs:'contributeurs depuis votre arrivée',
+ edTitle:'Avec quel outil ?',coTitle:'Où cartographie-t-on ?',coSub:'Pays les plus modifiés depuis votre arrivée.',coWait:'En attente des premiers envois…',
+ ed_id:'iD / Rapid',ed_josm:'JOSM',ed_sc:'StreetComplete',ed_mob:'Applis mobiles',ed_bot:'Robots et imports',ed_oth:'Autres outils',
+ noMsg:'sans commentaire',changes:n=>n+(n>1?' modifs':' modif'),wide:'zone étendue',see:'voir',simulated:'simulé',
+ mapAria:'Planisphère : chaque point lumineux est une contribution récente à OpenStreetMap.',
+ howTitle:'Comment ça marche ?',
+ h1t:"Un envoi, c'est quoi ?",h1d:"OpenStreetMap est une carte libre, écrite à la main comme Wikipédia. Quand quelqu'un ajoute un banc, corrige une rue ou trace un bâtiment, il envoie ses modifications par paquet : un « changeset ». Chaque point lumineux est un de ces paquets.",
+ h5t:'Pourquoi autant de modifications ?',h5d:"Une modification, c'est un seul élément de la carte créé, changé ou supprimé : un point, une ligne ou un groupe d'éléments. Or tout est fait de points. Tracer une maison rectangulaire, c'est déjà cinq modifications : quatre coins et le contour qui les relie. Une route sinueuse en compte des dizaines. Un envoi en regroupe donc souvent plusieurs dizaines, et un import automatique plusieurs milliers d'un coup.",
+h2t:'Qui cartographie ?',h2d:"Des bénévoles surtout : au clavier avec iD ou JOSM, en promenade avec StreetComplete ou une appli mobile. Aussi des entreprises, des ONG après une catastrophe, et des robots qui importent des données publiques.",
+ h3t:'Pourquoi certaines zones brillent-elles plus ?',h3d:"La carte suit ses contributeurs : chaque région s'anime surtout en journée et en soirée, puis s'éteint la nuit. La zone ombrée sur la carte montre où il fait nuit en ce moment : l'activité se déplace avec elle au fil des heures. Une zone brille aussi quand une campagne s'y organise, par exemple après un séisme ou une inondation.",
+ h4t:'Les limites',h4d:"Le point est placé au centre du rectangle qui englobe l'envoi, pas à l'endroit exact : un envoi très étalé est dessiné comme un cadre. Les données arrivent avec une à deux minutes de retard, et la page n'affiche que les 100 derniers envois de chaque relevé. Les compteurs par minute, eux, couvrent le monde entier : ils sont calculés d'après les numéros et les horodatages des envois, et le nombre de modifications est une estimation.",
+ f3:'Inspiré librement de <a href="https://listen.hatnote.com/" target="_blank" rel="noopener">Listen to Wikipedia</a> et de <a href="https://www.bitlisten.com/" target="_blank" rel="noopener">BitListen</a>.',f1:'Données : © contributeurs <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, licence ODbL, lues par l\'API publique toutes les 60 secondes.',
+ f2:'Fond de carte : Natural Earth (world-atlas). Projection de Mercator. Aucun traceur, aucune donnée envoyée.',
+ locale:'fr-BE'},
+en:{title:'ChangeStreet: watch OpenStreetMap being drawn, live',
+ desc:'Watch the world map being drawn live: every OpenStreetMap changeset becomes a pulse of light where it happened.',
+ intro:'The world map is being drawn right now. Every batch of edits sent to OpenStreetMap lights up a dot where it happened: the bigger the dot, the bigger the batch.',
+ toLight:'Switch to light theme',toDark:'Switch to dark theme',langBtn:'FR',langTitle:'Passer en français',
+ tipOpen:'View on OpenStreetMap',toTop:'Back to the top of the list',clear:'Clear the map',
+ zIn:'Zoom in',zOut:'Zoom out',zReset:'Back to the world view',zHint:'Ctrl + scroll to zoom',zHintMac:'⌘ + scroll to zoom',
+ pause:'Pause',resume:'Resume',sndOn:'Sound on',sndOff:'Turn sound on',
+ stWait:'Connecting to OpenStreetMap…',stLive:'Live',stDemo:'Demo: the OpenStreetMap API is not answering',stPaused:'Paused',
+ demo:'demo',demoTitle:'Simulated data: the OpenStreetMap API cannot be reached from this page. Retrying every minute.',
+ feed:'Latest contributions',empty:'Waiting for the first contributions…',
+ nCs:'changesets per minute worldwide',nCh:'edits per minute (estimate)',nUs:'contributors since you arrived',
+ edTitle:'Which tool?',coTitle:'Where is the mapping?',coSub:'Most edited countries since you arrived.',coWait:'Waiting for the first changesets…',
+ ed_id:'iD / Rapid',ed_josm:'JOSM',ed_sc:'StreetComplete',ed_mob:'Mobile apps',ed_bot:'Bots and imports',ed_oth:'Other tools',
+ noMsg:'no comment',changes:n=>n+(n===1?' edit':' edits'),wide:'wide area',see:'view',simulated:'simulated',
+ mapAria:'World map: each bright dot is a recent contribution to OpenStreetMap.',
+ howTitle:'How does it work?',
+ h1t:'What is a changeset?',h1d:'OpenStreetMap is a free map written by hand, like Wikipedia. When someone adds a bench, fixes a street or traces a building, the edits are sent as one batch: a changeset. Each bright dot is one of those batches.',
+ h5t:'Why so many edits?',h5d:'An edit is a single map element created, changed or deleted: a point, a line or a group of elements. And everything is made of points. Tracing a rectangular house is already five edits: four corners and the outline joining them. A winding road takes dozens. So one changeset often holds dozens of edits, and an automated import thousands at once.',
+h2t:'Who is mapping?',h2d:'Mostly volunteers: at a desk with iD or JOSM, on a walk with StreetComplete or a mobile app. Also companies, NGOs after a disaster, and bots importing public data.',
+ h3t:'Why do some areas glow more?',h3d:'The map follows its contributors: each region is busiest during its day and evening, then goes quiet at night. The shaded area on the map shows where it is night right now: activity moves along with it through the hours. An area also glows when a mapping campaign is under way, for instance after an earthquake or a flood.',
+ h4t:'Limits',h4d:'The dot sits at the centre of the rectangle that contains the changeset, not at the exact spot: a very spread-out changeset is drawn as a frame. Data arrives one to two minutes late, and the page only shows the latest 100 changesets of each poll. The per-minute counters cover the whole world: they are computed from changeset numbers and timestamps, and the number of edits is an estimate.',
+ f3:'Loosely inspired by <a href="https://listen.hatnote.com/" target="_blank" rel="noopener">Listen to Wikipedia</a> and <a href="https://www.bitlisten.com/" target="_blank" rel="noopener">BitListen</a>.',f1:'Data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL licence, read from the public API every 60 seconds.',
+ f2:'Base map: Natural Earth (world-atlas). Mercator projection. No trackers, nothing sent anywhere.',
+ locale:'en-GB'}};
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let lang=store.get('cp-lang');
+if(!I18N[lang])lang=/^fr\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'fr':'en';
+let L=I18N[lang];
+
+// ── catégories d'éditeurs ────────────────────────────────────────────────
+const CATS=['id','josm','sc','mob','bot','oth'];
+const on={};CATS.forEach(k=>on[k]=true);
+function classify(tags){
+ const s=String((tags&&tags.created_by)||'').toLowerCase();
+ if(tags&&(tags.bot==='yes'||tags.mechanical==='yes'))return'bot';
+ if(/streetcomplete|scee/.test(s))return'sc';
+ if(/^id\b|^rapid\b|\bid \d/.test(s))return'id';
+ if(/josm/.test(s))return'josm';
+ if(/vespucci|osmand|organic ?maps|maps\.me|go map|every ?door|comaps|mapswithme|osm go|pic4review/.test(s))return'mob';
+ if(/bot\b|import|osmapi|osmtools|upload|revert|script|python|osmium|osmose|curl|bulk|autoedit/.test(s))return'bot';
+ return'oth';
+}
+function edName(tags,cat){const s=String((tags&&tags.created_by)||'').trim();if(!s)return L['ed_'+cat];return s.split(/[ /]\d/)[0].slice(0,28)}
+
+// ── thème et couleurs ────────────────────────────────────────────────────
+const rootEl=document.documentElement;
+const isDark=()=>rootEl.dataset.mode?rootEl.dataset.mode==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+let pal=null;
+function colors(){if(pal)return pal;const cs=getComputedStyle(rootEl);pal={};['sea','land','grat','ink','mute',...CATS].forEach(k=>pal[k]=cs.getPropertyValue('--'+k).trim()||'#888');pal.dark=isDark();return pal}
+const SUN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
+const MOON='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+function paintTheme(){const d=isDark();$('theme').innerHTML=d?SUN:MOON;$('theme').title=d?L.toLight:L.toDark;$('theme').setAttribute('aria-label',$('theme').title);pal=null;redrawAll()}
+const myTheme=store.get('cp-theme');if(myTheme==='dark'||myTheme==='light')rootEl.dataset.mode=myTheme;
+$('theme').onclick=()=>{const t=isDark()?'light':'dark';rootEl.dataset.mode=t;store.set('cp-theme',t);paintTheme()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paintTheme);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+
+// ── carte : projection de Mercator, 3 calques ────────────────────────────
+const fig=$('fig'),cvB=$('base'),cvT=$('trail'),cvF=$('fx');
+const cB=cvB.getContext('2d'),cT=cvT.getContext('2d'),cF=cvF.getContext('2d');
+const LAT_N=78,LAT_S=-56;
+const merc=lat=>Math.log(Math.tan(Math.PI/4+Math.max(-85,Math.min(85,lat))*Math.PI/360));
+const MT=merc(LAT_N),MB=merc(LAT_S);
+let W=0,H=0,DPR=1;
+const view={k:1,x:0,y:0},KMAX=10;
+const px=lon=>((lon+180)/360-view.x)*view.k*W, py=lat=>((MT-merc(lat))/(MT-MB)-view.y)*view.k*H;
+let land=null; // tableau de polygones : [ [ [lon,lat],… ] (anneaux) ]
+function size(){
+ const r=fig.getBoundingClientRect();if(!r.width)return;
+ DPR=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;
+ for(const c of[cvB,cvT,cvF]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR)}
+ for(const c of[cB,cT,cF])c.setTransform(DPR,0,0,DPR,0,0);
+ redrawAll();
+}
+function drawBase(){
+ if(!W)return;const p=colors();
+ cB.clearRect(0,0,W,H);cB.fillStyle=p.sea;cB.fillRect(0,0,W,H);
+ cB.strokeStyle=p.grat;cB.lineWidth=1;cB.beginPath();
+ for(let lon=-150;lon<=150;lon+=30){cB.moveTo(px(lon),0);cB.lineTo(px(lon),H)}
+ for(let lat=-30;lat<=60;lat+=30){cB.moveTo(0,py(lat));cB.lineTo(W,py(lat))}
+ cB.stroke();
+ if(land){cB.fillStyle=p.land;
+  for(const poly of land){
+   // Longitudes déroulées (pas de saut à ±180°), puis dessin en 3 copies décalées de 360°.
+   const rings=poly.map(ring=>{let off=0,prev=null;return ring.map(q=>{if(prev!==null){const d=q[0]-prev;if(d>180)off-=360;else if(d<-180)off+=360}prev=q[0];return[q[0]+off,q[1]]})});
+   for(const k of[-360,0,360]){cB.beginPath();
+    for(const ring of rings){
+     for(let i=0;i<ring.length;i++){const x=px(ring[i][0]+k),y=py(ring[i][1]);i?cB.lineTo(x,y):cB.moveTo(x,y)}
+     const a=ring[0],z=ring[ring.length-1];
+     if(Math.abs(z[0]-a[0])>180){const yy=a[1]<0?H+50:-50;cB.lineTo(px(z[0]+k),yy);cB.lineTo(px(a[0]+k),yy)} // anneau autour d'un pôle
+     cB.closePath()}
+    cB.fill('evenodd')}}}
+ drawNight(p);
+}
+// Ombre de la nuit : terminateur calculé d'après la position du Soleil.
+function sun(){
+ const d=new Date(),doy=(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5;
+ let dec=-23.44*Math.cos(2*Math.PI*(doy+10)/365);if(Math.abs(dec)<.5)dec=dec<0?-.5:.5;
+ const h=d.getUTCHours()+d.getUTCMinutes()/60;return{dec,lon:(12-h)*15};
+}
+function drawNight(p){
+ const s=sun(),td=Math.tan(s.dec*Math.PI/180),edge=s.dec<0?-10:H+10;
+ cB.beginPath();cB.moveTo(0,edge);
+ for(let lon=-180;lon<=180;lon+=2){const lat=Math.atan(-Math.cos((lon-s.lon)*Math.PI/180)/td)*180/Math.PI;cB.lineTo(px(lon),py(lat))}
+ cB.lineTo(W,edge);cB.closePath();cB.fillStyle=p.dark?'rgba(0,0,0,.34)':'rgba(25,40,70,.13)';cB.fill();
+}
+setInterval(()=>{if(!document.hidden)drawBase()},60000);
+// Décodage TopoJSON minimal (arcs en delta + transform), sans dépendance.
+function decodeTopo(t){
+ const tr=t.transform||{scale:[1,1],translate:[0,0]};
+ const arcs=t.arcs.map(a=>{let x=0,y=0;return a.map(d=>{x+=d[0];y+=d[1];return[x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]]})});
+ const ring=ids=>{const out=[];for(const i of ids){const a=i<0?arcs[~i].slice().reverse():arcs[i];for(let k=out.length?1:0;k<a.length;k++)out.push(a[k])}return out};
+ const polys=[];
+ (function walk(g){if(!g)return;
+  if(g.type==='GeometryCollection')g.geometries.forEach(walk);
+  else if(g.type==='Polygon')polys.push(g.arcs.map(ring));
+  else if(g.type==='MultiPolygon')g.arcs.forEach(p=>polys.push(p.map(ring)));
+ })(t.objects&&(t.objects.land||Object.values(t.objects)[0]));
+ return polys;
+}
+async function loadLand(){
+ for(const u of ['land-110m.json','https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json']){
+  try{const r=await fetch(u);if(!r.ok)throw 0;
+   const polys=decodeTopo(await r.json());if(polys.length){land=polys;drawBase();return}
+  }catch{/* source suivante, sinon la graticule seule reste affichée */}
+ }
+}
+
+// Trace éphémère : le point reste holdMs, puis s'estompe en FADE ms. L'horloge s'arrête pendant la pause.
+// Durée dynamique : on vise TARGET points à l'écran. Peu d'envois = ils restent longtemps ; beaucoup = ils partent plus vite.
+const TARGET=60,HOLD_MIN=20000,HOLD_MAX=180000,FADE=6000;let holdMs=45000,firstShown=0;
+function tuneHold(){
+ const now=performance.now();if(!firstShown)return;const span=Math.min(60,Math.max(5,(now-firstShown)/1000)),rate=recent.length/span; // points par seconde
+ const want=Math.max(HOLD_MIN,Math.min(HOLD_MAX,rate>0?TARGET/rate*1000:HOLD_MAX));
+ holdMs+=(want-holdMs)*.15;fig.dataset.dots=dots.length;fig.dataset.hold=Math.round(holdMs/1000);
+}let pausedAt=0,pausedSum=0,heldDot=null,hl=null,hlEl=null;
+const vnow=()=>(pausedAt||performance.now())-pausedSum;
+const dots=[];const MAXDOTS=400;
+const radius=n=>Math.max(3,Math.min(22,3+2.3*Math.log2(1+Math.max(0,n))))*Math.max(.7,Math.min(1.25,W/900))*Math.min(1.8,Math.pow(view.k,.3));
+function stamp(d,f=1){
+ const p=colors(),x=px(d.lon),y=py(d.lat),r=Math.max(1.2,radius(d.n)*.3);
+ cT.globalCompositeOperation=p.dark?'lighter':'source-over';
+ cT.fillStyle=p[d.cat];
+ cT.globalAlpha=(p.dark?.10:.08)*f;cT.beginPath();cT.arc(x,y,r*2.4,0,7);cT.fill();
+ cT.globalAlpha=(p.dark?.55:.5)*f;cT.beginPath();cT.arc(x,y,r,0,7);cT.fill();
+ cT.globalAlpha=1;
+}
+function drawTrail(){
+ if(!W)return;cT.clearRect(0,0,W,H);const t=vnow(),held=heldDot;
+ for(let i=dots.length-1;i>=0;i--){const d=dots[i];
+  if(d===held)d.shown=Math.max(d.shown,t-holdMs); // un point survolé ou épinglé ne s'estompe pas
+  const age=t-d.shown;if(age>=holdMs+FADE){dots.splice(i,1);continue}
+  if(on[d.cat])stamp(d,age<=holdMs?1:1-(age-holdMs)/FADE)}
+}
+function redrawAll(){drawBase();drawTrail();kick()}
+
+// Impulsions : calque animé.
+const pulses=[];let raf=0;
+const LIFE=()=>reduced.matches?1800:2600;
+function kick(){if(!raf)raf=requestAnimationFrame(frame)}
+function frame(now){
+ raf=0;if(!W)return;const p=colors(),life=LIFE(),still=reduced.matches;
+ cF.clearRect(0,0,W,H);drawTrail();
+ for(let i=pulses.length-1;i>=0;i--){
+  const q=pulses[i],t=(now-q.t0)/life;
+  if(t>=1){pulses.splice(i,1);continue}
+  if(!on[q.cat])continue;
+  const a=1-t,col=p[q.cat];
+  if(q.box){ // envoi très étalé : on montre son cadre plutôt qu'un faux centre
+   const x0=px(q.box[0]),x1=px(q.box[2]),y0=py(q.box[3]),y1=py(q.box[1]);
+   cF.globalAlpha=a*.7;cF.strokeStyle=col;cF.lineWidth=1.5;cF.setLineDash([5,4]);cF.strokeRect(x0,y0,Math.max(2,x1-x0),Math.max(2,y1-y0));cF.setLineDash([]);
+   cF.globalAlpha=a*.06;cF.fillStyle=col;cF.fillRect(x0,y0,x1-x0,y1-y0);continue}
+  const x=px(q.lon),y=py(q.lat),r=radius(q.n),e=still?.35:1-Math.pow(1-t,3);
+  cF.globalAlpha=a*.9;cF.strokeStyle=col;cF.lineWidth=Math.max(1,2.2*a);cF.beginPath();cF.arc(x,y,r*(1+2.4*e),0,7);cF.stroke();
+  cF.globalAlpha=a*.22;cF.fillStyle=col;cF.beginPath();cF.arc(x,y,r*1.5,0,7);cF.fill();
+  cF.globalAlpha=Math.sqrt(a);cF.beginPath();cF.arc(x,y,Math.max(1.6,r*.42),0,7);cF.fill();
+ }
+ if(hl&&hlEl&&!hlEl.isConnected){hl=null;hlEl=null}
+ if(hl&&!hlEl&&hl!==heldDot)hl=null;
+ if(hl){const x=px(hl.lon),y=py(hl.lat);cF.globalAlpha=.9;cF.strokeStyle=p[hl.cat];cF.lineWidth=2;cF.beginPath();cF.arc(x,y,radius(hl.n)+5,0,7);cF.stroke();cF.globalAlpha=1;
+  cF.fillStyle=p[hl.cat];cF.beginPath();cF.arc(x,y,Math.max(2.5,radius(hl.n)*.5),0,7);cF.fill()}
+ cF.globalAlpha=1;
+ if(pulses.length||(dots.length&&!pausedAt)||hlEl)kick();
+}
+
+// ── son (désactivé par défaut) ───────────────────────────────────────────
+let ac=null,master=null,sound=false,voices=0;
+// Mode par défaut : 'phonie' (moteur repris de Wikiphonie). RETOUR ARRIÈRE : mettre 'notes' (une note sèche par envoi).
+// 'heart' = battement de cœur, essayé puis écarté.
+// Pour comparer sans toucher au code : ajouter ?son=notes ou ?son=coeur à l'adresse.
+const SOUND_DEFAULT='phonie';
+const SOUND_MODE=(()=>{const m=/[?&]son=(notes|coeur|phonie)\b/.exec(location.search);return m?({notes:'notes',coeur:'heart',phonie:'phonie'})[m[1]]:SOUND_DEFAULT})();
+// Battement de cœur : le tempo suit le nombre d'envois par minute dans le monde (≈ 80, comme un cœur au repos).
+let nextBeat=0,beatTimer=0,lastAccent=0;
+const bpm=()=>{const r=mode==='live'&&liveRate?liveRate.cs:recent.length;return Math.max(40,Math.min(140,r||60))};
+function thump(t,f0,f1,vol,dur){
+ const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+ o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.03);o.onended=()=>{try{o.disconnect();g.disconnect()}catch{}};
+}
+function beatFx(){const h=$('heart');h.classList.remove('b');void h.offsetWidth;h.classList.add('b')}
+function beatLoop(){
+ if(!sound||!ac||ac.state!=='running'||!running||document.hidden)return;
+ const now=ac.currentTime;if(nextBeat<now)nextBeat=now+.05;
+ while(nextBeat<now+.35){const per=60/bpm(),t=nextBeat;
+  thump(t,150,55,.9,.16);thump(t,300,110,.12,.09);         // « poum » : grave + une pointe d'attaque audible sur petits haut-parleurs
+  thump(t+Math.min(.3,per*.36),190,70,.5,.13);             // « poum » plus léger
+  setTimeout(beatFx,Math.max(0,(t-now)*1000));nextBeat+=per}
+}
+function startStopBeat(){
+ if(SOUND_MODE==='phonie'&&ac&&sound)initPhonie();
+ clearInterval(beatTimer);beatTimer=0;const heart=sound&&SOUND_MODE==='heart';$('heart').hidden=!heart;if(heart){nextBeat=0;beatTimer=setInterval(beatLoop,100)}}
+const SCALE=[0,2,4,7,9]; // pentatonique majeure
+function ensureAudio(){
+ if(ac)return true;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+ try{try{ac=new AC({latencyHint:'playback'})}catch{ac=new AC()}master=ac.createGain();
+  if(SOUND_MODE==='phonie'){const comp=ac.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(ac.destination);master.gain.value=.6;master.connect(comp)}
+  else{master.gain.value=.4;master.connect(ac.destination)}
+  return true}catch{ac=null;return false}
+}
+// ── moteur « phonie », porté de Wikiphonie ───────────────────────────────
+// Intention mélodique, modulation à la quinte, réverbération et densité adaptative, un timbre par outil. Pas d'accord de fond.
+const PH={scale:[0,2,4,7,9],root:50,maxv:10};
+let wet=null,pv=0,key=0,curBus=null,lastRare=0;
+function impulse(sec){const n=Math.floor(ac.sampleRate*sec),b=ac.createBuffer(2,n,ac.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}return b}
+function initPhonie(){
+ if(wet)return;const rv=ac.createConvolver();rv.buffer=impulse(3.2);wet=ac.createGain();wet.gain.value=.32;wet.connect(rv);rv.connect(master);
+}
+function freq(deg){const sc=PH.scale,n=sc.length;deg=Math.round(deg);const o=Math.floor(deg/n),i=((deg%n)+n)%n;return 440*Math.pow(2,(PH.root+key+12*o+sc[i]-69)/12)}
+// Densité adaptative : plus il y a d'activité, plus la réverbération s'épaissit.
+setInterval(()=>{if(!sound||!ac||!wet)return;const r=recent.length;wet.gain.setTargetAtTime(.32+Math.min(.35,r/150),ac.currentTime,2)},1000);
+function voice(f,p){
+ let{type='sine',a=.01,d=1.2,g=.2,t=0,mod=0,lp=6000,detune=0}=p;if(pv>=PH.maxv)return;pv++;
+ const now=ac.currentTime+t,o=ac.createOscillator(),v=ac.createGain(),fl=ac.createBiquadFilter();
+ o.type=type;o.frequency.value=f;o.detune.value=detune;fl.type='lowpass';fl.frequency.value=lp;
+ if(mod){const m=ac.createOscillator(),mg=ac.createGain();m.frequency.value=f*mod;mg.gain.setValueAtTime(f*1.2,now);mg.gain.exponentialRampToValueAtTime(1,now+d);m.connect(mg).connect(o.frequency);m.start(now);m.stop(now+d+.05)}
+ v.gain.setValueAtTime(0,now);v.gain.linearRampToValueAtTime(g,now+a);v.gain.exponentialRampToValueAtTime(.0001,now+a+d);
+ o.connect(fl).connect(v).connect(curBus);
+ o.start(now);o.stop(now+a+d+.05);o.onended=()=>{pv--;try{v.disconnect()}catch{}};
+}
+// Hauteur « naturelle » d'un envoi : gros envoi = grave, petit = aigu ; le nord tire un peu vers l'aigu.
+function degFor(d){const l=Math.log10(Math.max(1,d.n)),bySize=13-l*3.2,byLat=(Math.max(-56,Math.min(72,d.lat))+56)/128*13;return Math.round(Math.max(0,Math.min(13,bySize*.65+byLat*.35)))}
+// Intention mélodique : la direction s'use, la densité resserre les intervalles.
+const mel={deg:6,dir:1,acc:0,t:0,mod:0,modAt:40+Math.random()*40,fifths:0,fdir:1};
+function melody(d){
+ const now=performance.now()/1000,dt=Math.min(4,Math.max(.05,now-(mel.t||now-1)));mel.t=now;
+ const speed=Math.min(1,.5/dt),r=Math.random(),big=dt>1.5?.45:dt>.6?.25:.08;
+ const step=r<big?(Math.random()<.5?3:2):r<big+.55?1:2;
+ mel.acc+=step*(1+speed);
+ if(mel.acc+Math.random()*8>14||mel.deg+mel.dir*step>13||mel.deg+mel.dir*step<0){mel.dir=-mel.dir;mel.acc=0}
+ mel.deg=Math.max(0,Math.min(13,mel.deg+mel.dir*step));
+ const pull=(degFor(d)-mel.deg)*.25;
+ if(++mel.mod+Math.random()*15>mel.modAt)modulate(); // modulation à la quinte
+ return Math.round(mel.deg+pull);
+}
+function modulate(){
+ mel.mod=0;mel.modAt=40+Math.random()*50;
+ if(Math.abs(mel.fifths)>=2||Math.random()<.25)mel.fdir=mel.fifths>=2?-1:mel.fifths<=-2?1:-mel.fdir;
+ mel.fifths+=mel.fdir;key=((mel.fifths*7)%12+18)%12-6;
+}
+function phonie(d){
+ if(!wet)return;
+ // un panoramique par envoi (ouest à gauche, est à droite), envoyé vers le son direct et la réverbération
+ let out;if(ac.createStereoPanner){out=ac.createStereoPanner();out.pan.value=Math.max(-1,Math.min(1,d.lon/170))}else out=ac.createGain();
+ out.connect(master);out.connect(wet);curBus=out;setTimeout(()=>{try{out.disconnect()}catch{}},6000);
+ const nowMs=performance.now();
+ if(d.n>=1000&&nowMs-lastRare>6000){lastRare=nowMs;[10,12,14,16].forEach((s,i)=>voice(freq(s),{type:'sine',d:1.6,g:.05,t:.25+i*.11,mod:2}))} // carillon : très gros envoi
+ const melodic=!d.box&&d.cat!=='bot',dg=melodic?melody(d):degFor(d),f=freq(dg),len=.6+Math.min(2.6,Math.log10(d.n+1)*.9);
+ if(d.box){voice(freq(dg-3),{type:'square',a:.02,d:Math.min(len,1.4),g:.06,lp:900});voice(freq(dg),{type:'square',a:.02,d:Math.min(len,1.4),g:.04,lp:900});return} // envoi étalé : nappe grave
+ switch(d.cat){
+  case'id':voice(f,{type:'sine',d:len,g:.2,mod:2,lp:5000});voice(f*2,{type:'sine',d:len*.5,g:.045});break;     // cloche douce
+  case'josm':voice(f,{type:'triangle',a:.004,d:len*.6,g:.22,lp:1800});break;                                    // bois
+  case'sc':voice(freq(dg+3),{type:'triangle',a:.003,d:.35,g:.13,lp:3500,mod:2});break;                          // pincé court, aigu
+  case'mob':voice(f,{type:'triangle',d:.5,g:.11,lp:2500});voice(freq(dg+2),{type:'triangle',d:.6,g:.09,t:.16,lp:2500});break; // deux notes
+  case'bot':voice(freq(10+(d.n%5)),{type:'square',a:.002,d:.08,g:.035,lp:2200});break;                          // bip discret
+  default:voice(freq(dg+5),{type:'sine',d:.5,g:.08});
+ }
+}
+function note(d){
+ if(SOUND_MODE==='phonie'){if(sound&&ac&&ac.state==='running')phonie(d);return}
+ if(!sound||!ac||ac.state!=='running'||voices>=6||!on[d.cat])return;
+ if(SOUND_MODE==='heart'){ // en mode cœur : une note douce seulement pour les gros envois, pas plus d'une toutes les 2,5 s
+  const n=performance.now();if(d.n<300||n-lastAccent<2500)return;lastAccent=n}
+ // Nord = aigu, sud = grave ; ouest à gauche, est à droite ; gros envoi = note plus longue.
+ const step=Math.round((Math.max(-56,Math.min(72,d.lat))+56)/128*14);
+ const f=146.83*Math.pow(2,(SCALE[step%5]+12*Math.floor(step/5))/12);
+ const t=ac.currentTime,dur=.5+Math.min(1.6,Math.log2(1+d.n)*.16),vol=.05+Math.min(.11,Math.log2(1+d.n)*.012);
+ const o=ac.createOscillator(),o2=ac.createOscillator(),g=ac.createGain();
+ o.type='sine';o.frequency.value=f;o2.type='triangle';o2.frequency.value=f*2;
+ const g2=ac.createGain();g2.gain.value=.18;o2.connect(g2);g2.connect(g);o.connect(g);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+ let out=g;if(ac.createStereoPanner){const pn=ac.createStereoPanner();pn.pan.value=Math.max(-1,Math.min(1,d.lon/170));g.connect(pn);out=pn}
+ out.connect(master);o.start(t);o2.start(t);o.stop(t+dur+.05);o2.stop(t+dur+.05);
+ voices++;o.onended=()=>{voices--;try{out.disconnect();g.disconnect();g2.disconnect();o.disconnect();o2.disconnect()}catch{}};
+}
+$('snd').onclick=()=>{
+ if(!sound){if(!ensureAudio())return;sound=true;ac.resume&&ac.resume().catch(()=>{})}
+ else{sound=false;if(ac&&ac.suspend)ac.suspend().catch(()=>{})}
+ startStopBeat();paintButtons();
+};
+
+// ── fil et compteurs ─────────────────────────────────────────────────────
+const list=$('list');const MAXFEED=40;
+function unHl(){if(hlEl){hl=null;hlEl=null;kick()}}
+let lmx=-1,lmy=-1;
+list.addEventListener('mousemove',e=>{
+ if(e.clientX===lmx&&e.clientY===lmy)return;lmx=e.clientX;lmy=e.clientY; // ignore les faux mouvements émis quand la page se réagence
+ const li=e.target.closest&&e.target.closest('li');if(li&&li._d&&hlEl!==li){hl=li._d;hlEl=li;kick()}
+});
+list.addEventListener('mouseleave',unHl);
+// C. retour en haut de la liste
+list.addEventListener('scroll',()=>{$('totop').hidden=list.scrollTop<60},{passive:true});
+$('totop').onclick=()=>{try{list.scrollTo({top:0,behavior:reduced.matches?'auto':'smooth'})}catch{list.scrollTop=0}};
+const users=new Set(),tally={};CATS.forEach(k=>tally[k]=0);let total=0;
+const recent=[]; // {t,n} sur 60 s
+// Rythme mondial réel : les numéros d'envoi se suivent, donc (écart de numéros) / (écart d'horodatage)
+// donne le nombre d'envois ouverts par minute, sans dépendre du plafond de 100 par relevé.
+let liveRate=null;
+const mIds=new Set(),mVals=[];let mSum=0,mCnt=0,mSeenShare=.7;
+function measure(raw){
+ let lo=null,hi=null,k=0;
+ for(const c of raw){const id=+(c&&c.id),t=Date.parse(c&&c.created_at);if(!Number.isFinite(id)||!t)continue;k++;
+  if(!lo||id<lo.id)lo={id,t};if(!hi||id>hi.id)hi={id,t};
+  // taille des envois : cumulée sur toute la session (chaque envoi compté une fois), pour ne pas dépendre d'un seul relevé
+  const n=+c.changes_count;if(Number.isFinite(n)&&n>=0&&!mIds.has(id)){mIds.add(id);mSum+=n;mCnt++;mVals.push(n);if(mVals.length>600)mVals.shift();if(mIds.size>8000)mIds.clear()}}
+ if(!lo||!hi||hi.id<=lo.id)return;const min=(hi.t-lo.t)/60000;if(!(min>=.5&&min<=180))return;
+ const cs=(hi.id-lo.id)/min;if(!(cs>0&&cs<5000))return;
+ // Part des envois de la fenêtre réellement vus (les autres sont encore ouverts). Les envois vite clôturés sont souvent de gros
+ // envois automatiques : on leur applique la moyenne observée, et la médiane aux envois non vus, sinon l'estimation s'emballe.
+ mSeenShare=mSeenShare*.7+Math.max(.05,Math.min(1,k/(hi.id-lo.id+1)))*.3;
+ const sorted=mVals.slice().sort((a,b)=>a-b),med=sorted.length?sorted[sorted.length>>1]:0,mean=mCnt?mSum/mCnt:0;
+ const ch=cs*(mSeenShare*mean+(1-mSeenShare)*med);
+ liveRate=liveRate?{cs:liveRate.cs*.6+cs*.4,ch}:{cs,ch};
+}
+
+const fmtCoord=(lat,lon)=>Math.abs(lat).toFixed(1)+'°'+(lat>=0?'N':'S')+' '+Math.abs(lon).toFixed(1)+'°'+(lon>=0?'E':(lang==='fr'?'O':'W'));
+const nf=n=>Math.round(n).toLocaleString(L.locale);
+function addFeed(d){
+ const li=document.createElement('li');li.style.setProperty('--c','var(--'+d.cat+')');li.className='new';li.tabIndex=0;
+ const dot=document.createElement('span');dot.className='dot';
+ const who=document.createElement('span');who.className='who';who.textContent=d.user||'?';
+ const msg=document.createElement('span');msg.className='msg'+(d.msg?'':' none');msg.textContent=d.msg||L.noMsg;
+ const meta=document.createElement('span');meta.className='meta';
+ const parts=[d.ed,L.changes(d.n),d.box?L.wide:fmtCoord(d.lat,d.lon)];
+ for(const s of parts){const e=document.createElement('span');e.textContent=s;meta.appendChild(e)}
+ if(d.demo){const e=document.createElement('span');e.textContent=L.simulated;meta.appendChild(e)}
+ else{const a=document.createElement('a');a.href='https://www.openstreetmap.org/changeset/'+encodeURIComponent(d.id);a.target='_blank';a.rel='noopener';a.textContent=L.see+' #'+d.id;meta.appendChild(a)}
+ li.append(dot,who,msg,meta);
+ li._d=d;
+ li.addEventListener('focus',()=>{let kb=false;try{kb=li.matches(':focus-visible')}catch{}if(kb){hl=d;hlEl=li;kick()}});li.addEventListener('blur',()=>{if(hlEl===li)unHl()});
+ list.prepend(li);if(hlEl&&hlEl!==document.activeElement)unHl(); // la ligne a glissé : elle n'est plus sous le curseur
+while(list.children.length>MAXFEED)list.lastChild.remove();
+ $('empty').hidden=true;
+}
+function showCs(d,silent){
+ if(!firstShown)firstShown=performance.now();total++;tally[d.cat]++;if(d.user)users.add(d.user);recent.push({t:performance.now(),n:d.n});
+ if(!d.box){locate(d);d.shown=vnow();dots.push(d);if(dots.length>MAXDOTS)dots.splice(0,dots.length-MAXDOTS);kick()}
+ if(silent||!on[d.cat])return;
+ pulses.push({t0:performance.now(),lat:d.lat,lon:d.lon,n:d.n,cat:d.cat,box:d.box});if(pulses.length>160)pulses.shift();
+ kick();addFeed(d);note(d);
+}
+function paintStats(){
+ const now=performance.now();while(recent.length&&now-recent[0].t>60000)recent.shift();
+ const est=mode==='live'&&liveRate;
+ $('n-cs').textContent=nf(est?Math.round(liveRate.cs):recent.length);$('n-ch').textContent=nf(est?Math.round(liveRate.ch/10)*10:recent.reduce((s,r)=>s+r.n,0));$('n-us').textContent=nf(users.size);
+ for(const k of CATS){const v=total?tally[k]/total*100:0;const b=$('ed-'+k);if(!b)continue;b.querySelector('.bar i').style.width=v+'%';b.querySelector('.pct').textContent=(total?Math.round(v):0)+(lang==='fr'?' %':'%')}
+ reorderEds();paintCountries();tuneHold();
+ $('clock').textContent=new Date().toLocaleTimeString(L.locale,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' UTC';
+}
+// ── pays : frontières simplifiées (world-atlas), test point-dans-polygone dans le navigateur ──
+const CC={};'004AF,008AL,010AQ,012DZ,024AO,031AZ,032AR,036AU,040AT,044BS,050BD,051AM,056BE,064BT,068BO,070BA,072BW,076BR,084BZ,090SB,096BN,100BG,104MM,108BI,112BY,116KH,120CM,124CA,140CF,144LK,148TD,152CL,156CN,158TW,170CO,178CG,180CD,188CR,191HR,192CU,196CY,203CZ,204BJ,208DK,214DO,218EC,222SV,226GQ,231ET,232ER,233EE,238FK,242FJ,246FI,250FR,260TF,262DJ,266GA,268GE,270GM,275PS,276DE,288GH,300GR,304GL,320GT,324GN,328GY,332HT,340HN,348HU,352IS,356IN,360ID,364IR,368IQ,372IE,376IL,380IT,384CI,388JM,392JP,398KZ,400JO,404KE,408KP,410KR,414KW,417KG,418LA,422LB,426LS,428LV,430LR,434LY,440LT,442LU,450MG,454MW,458MY,466ML,478MR,484MX,496MN,498MD,499ME,504MA,508MZ,512OM,516NA,524NP,528NL,540NC,548VU,554NZ,558NI,562NE,566NG,578NO,586PK,591PA,598PG,600PY,604PE,608PH,616PL,620PT,624GW,626TL,630PR,634QA,642RO,643RU,646RW,682SA,686SN,688RS,694SL,703SK,704VN,705SI,706SO,710ZA,716ZW,724ES,728SS,729SD,732EH,740SR,748SZ,752SE,756CH,760SY,762TJ,764TH,768TG,780TT,784AE,788TN,792TR,795TM,800UG,804UA,807MK,818EG,826GB,834TZ,840US,854BF,858UY,860UZ,862VE,887YE,894ZM'.split(',').forEach(x=>CC[x.slice(0,3)]=x.slice(3));
+let countries=null,regionNames=null,coTotal=0,lastCoSort=0;const coTally=new Map(),coRows=new Map(),coPending=[];
+function decodeCountries(t){
+ const tr=t.transform||{scale:[1,1],translate:[0,0]};
+ const arcs=t.arcs.map(a=>{let x=0,y=0;return a.map(d=>{x+=d[0];y+=d[1];return[x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]]})});
+ const ring=ids=>{const out=[];for(const i of ids){const a=i<0?arcs[~i].slice().reverse():arcs[i];for(let k=out.length?1:0;k<a.length;k++)out.push(a[k])}
+  let off=0,prev=null;return out.map(q=>{if(prev!==null){const d=q[0]-prev;if(d>180)off-=360;else if(d<-180)off+=360}prev=q[0];return[q[0]+off,q[1]]})}; // longitudes déroulées
+ const out=[];
+ for(const g of((t.objects&&t.objects.countries)||{}).geometries||[]){
+  if(g.id==='010')continue; // Antarctique : anneau autour du pôle, et personne n'y cartographie
+  const polys=g.type==='Polygon'?[g.arcs.map(ring)]:g.type==='MultiPolygon'?g.arcs.map(p=>p.map(ring)):[];if(!polys.length)continue;
+  const b=[1e9,1e9,-1e9,-1e9];for(const p of polys)for(const q of p[0]){if(q[0]<b[0])b[0]=q[0];if(q[0]>b[2])b[2]=q[0];if(q[1]<b[1])b[1]=q[1];if(q[1]>b[3])b[3]=q[1]}
+  const name=String((g.properties&&g.properties.name)||'?');out.push({cc:CC[g.id]||(name==='Kosovo'?'XK':''),name,polys,b})}
+ return out;
+}
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function countryAt(lon,lat){
+ for(const c of countries)for(const dx of[0,360,-360]){const x=lon+dx;if(x<c.b[0]||x>c.b[2]||lat<c.b[1]||lat>c.b[3])continue;
+  for(const p of c.polys){if(!inRing(x,lat,p[0]))continue;let hole=false;for(let i=1;i<p.length;i++)if(inRing(x,lat,p[i])){hole=true;break}if(!hole)return c}}
+ return null;
+}
+function locate(d){ // tolérance pour les côtes et petites îles absentes du tracé simplifié
+ if(!countries){coPending.push(d);if(coPending.length>500)coPending.shift();return}
+ let c=countryAt(d.lon,d.lat);
+ for(let r=.4;!c&&r<1.3;r+=.4)for(const[dx,dy]of[[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,r],[r,-r],[-r,-r]]){c=countryAt(d.lon+dx,d.lat+dy);if(c)break}
+ if(c){d.co=c;coTally.set(c,(coTally.get(c)||0)+1);coTotal++}
+}
+async function loadCountries(){
+ for(const u of['countries-110m.json','https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json']){
+  try{const r=await fetch(u);if(!r.ok)throw 0;const cs=decodeCountries(await r.json());if(!cs.length)throw 0;
+   countries=cs;coPending.splice(0).forEach(locate);paintCountries(true);return}catch{/* source suivante */}}
+}
+const coName=c=>{try{if(c.cc&&regionNames)return regionNames.of(c.cc)||c.name}catch{}return c.name};
+const coFlag=c=>c.cc?String.fromCodePoint(...[...c.cc].map(ch=>0x1F1A5+ch.charCodeAt(0))):'🏳️';
+function paintCountries(instant){
+ const box=$('cos');if(!box)return;$('coEmpty').hidden=coTotal>0;if(!coTotal)return;
+ const keys=[...coTally.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(e=>e[0]),cur=[...box.children];
+ const now=performance.now();
+ if(!(keys.length===cur.length&&keys.every((k,i)=>coRows.get(k)===cur[i]))&&(instant||now-lastCoSort>=1500)){
+  lastCoSort=now;const y0=new Map(cur.map(e=>[e,e.getBoundingClientRect().top]));
+  for(const[c,row]of[...coRows])if(!keys.includes(c)){row.remove();coRows.delete(c)}
+  for(const c of keys){let row=coRows.get(c);
+   if(!row){row=document.createElement('div');row.className='ed co';row.style.setProperty('--c','var(--accent)');
+    row.innerHTML='<span class="fl" aria-hidden="true"></span><span class="nm"></span><span class="bar"><i></i></span><span class="pct"></span>';coRows.set(c,row)}
+   box.appendChild(row)}
+  if(!instant&&!reduced.matches&&box.animate)for(const row of box.children){
+   if(!y0.has(row)){row.animate([{opacity:0},{opacity:1}],{duration:500});continue}
+   const dy=y0.get(row)-row.getBoundingClientRect().top;if(!dy)continue;if(dy>0)row.classList.add('up');
+   row.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:650,easing:'cubic-bezier(.2,.8,.2,1)'}).onfinish=()=>row.classList.remove('up')}
+ }
+ for(const[c,row]of coRows){const v=(coTally.get(c)||0)/coTotal*100;
+  row.querySelector('.fl').textContent=coFlag(c);row.querySelector('.nm').textContent=coName(c);
+  row.querySelector('.bar i').style.width=v+'%';row.querySelector('.pct').textContent=Math.round(v)+(lang==='fr'?' %':'%')}
+}
+// Classement des outils : la liste se retrie par part décroissante, les lignes glissent à leur nouvelle place.
+let lastSort=0;
+function reorderEds(instant){
+ const box=$('eds');if(!box||!total)return;
+ const now=performance.now();if(!instant&&now-lastSort<1500)return;
+ const cur=[...box.children],want=cur.slice().sort((a,b)=>tally[b.dataset.k]-tally[a.dataset.k]); // tri stable : à égalité, l'ordre ne bouge pas
+ if(want.every((e,i)=>e===cur[i]))return;
+ lastSort=now;
+ const y0=new Map(cur.map(e=>[e,e.getBoundingClientRect().top]));
+ want.forEach(e=>box.appendChild(e));
+ if(instant||reduced.matches||!box.animate)return;
+ for(const e of want){const dy=y0.get(e)-e.getBoundingClientRect().top;if(!dy)continue;
+  if(dy>0)e.classList.add('up'); // celui qui monte passe au-dessus
+  e.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:650,easing:'cubic-bezier(.2,.8,.2,1)'}).onfinish=()=>e.classList.remove('up')}
+}
+function buildEds(){
+ const box=$('eds');box.textContent='';
+ for(const k of CATS){const b=document.createElement('div');b.className='ed';b.id='ed-'+k;b.dataset.k=k;b.style.setProperty('--c','var(--'+k+')');
+  b.innerHTML='<span class="sw"></span><span class="nm"></span><span class="bar"><i></i></span><span class="pct"></span>';
+  b.querySelector('.nm').textContent=L['ed_'+k];
+  box.appendChild(b)}
+ reorderEds(true);
+}
+
+// ── données : API OpenStreetMap, repli en démo ───────────────────────────
+const API='https://api.openstreetmap.org/api/0.6/changesets.json?closed=true&limit=100';
+const POLL=60000;
+const forceDemo=/[?&]demo\b/.test(location.search);
+let mode='wait',running=true;
+const queue=[]; // {at,d}
+const seen=new Set(),seenOrder=[];
+function normalize(c){
+ if(!c||c.id==null)return null;
+ const a=+c.min_lat,b=+c.min_lon,e=+c.max_lat,f=+c.max_lon;
+ if(![a,b,e,f].every(Number.isFinite))return null; // envoi vide : pas de position
+ const tags=c.tags||{},cat=classify(tags);
+ const wide=(f-b)>25||(e-a)>18;
+ return{id:String(c.id),user:String(c.user||'').slice(0,60),msg:String(tags.comment||'').replace(/\s+/g,' ').trim().slice(0,220),
+  ed:edName(tags,cat),cat,n:Math.max(0,+c.changes_count||0),lat:(a+e)/2,lon:(b+f)/2,box:wide?[b,a,f,e]:null,ts:Date.parse(c.closed_at||c.created_at)||0};
+}
+function enqueue(items,spread){
+ const now=performance.now();items.forEach((d,i)=>queue.push({at:now+(i+Math.random())/items.length*spread,d}));
+ queue.sort((x,y)=>x.at-y.at);if(queue.length>400)queue.splice(0,queue.length-400);
+}
+async function poll(){
+ if(forceDemo){setMode('demo');return}
+ let ctl=null,timer=0;
+ try{
+  if(window.AbortController){ctl=new AbortController();timer=setTimeout(()=>ctl.abort(),15000)}
+  const r=await fetch(API,{cache:'no-store',headers:{Accept:'application/json'},signal:ctl?ctl.signal:undefined});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();const raw=Array.isArray(j&&j.changesets)?j.changesets:null;if(!raw)throw new Error('format');measure(raw);
+  const fresh=[];
+  for(const c of raw){const id=String(c&&c.id);if(seen.has(id))continue;seen.add(id);seenOrder.push(id);const d=normalize(c);if(d)fresh.push(d)}
+  while(seenOrder.length>3000)seen.delete(seenOrder.shift());
+  fresh.sort((x,y)=>x.ts-y.ts);
+  if(mode==='demo'){for(let i=queue.length-1;i>=0;i--)if(queue[i].d.demo)queue.splice(i,1)}
+  const first=mode!=='live';setMode('live');
+  enqueue(fresh,POLL);
+ }catch{setMode('demo')}
+ finally{clearTimeout(timer)}
+}
+// Démo : envois simulés, densité proche de la réalité.
+const HOT=[ // lat, lon, dispersion (°), poids
+ [48.86,2.35,3.5,7],[50.63,5.57,1.2,5],[52.52,13.4,4,9],[51.5,-.12,2.5,6],[45.46,9.19,3,5],[52.23,21.01,3.5,5],[40.42,-3.7,3.5,4],[59.33,18.07,4,2],[47.5,19.04,3,3],[55.75,37.62,6,4],[41.01,28.98,3,2],
+ [40.71,-74,3,5],[41.88,-87.63,4,3],[34.05,-118.24,3,3],[43.65,-79.38,3,2],[19.43,-99.13,3,2],[29.76,-95.37,4,2],[47.61,-122.33,2.5,2],
+ [-6.2,106.85,3,4],[14.6,120.98,2.5,4],[13.76,100.5,3,3],[21.03,105.85,2.5,3],[3.14,101.69,2,2],[10.82,106.63,2,2],
+ [28.61,77.21,5,3],[19.08,72.88,4,2],[35.68,139.69,3,4],[37.57,126.98,2,1.5],[31.23,121.47,5,1.5],[23.7,90.4,2,1.5],
+ [-23.55,-46.63,5,3],[-34.6,-58.38,3,1.5],[4.71,-74.07,3,1.5],[-12.05,-77.04,3,1],
+ [6.52,3.38,3,1.5],[-1.29,36.82,3,2],[-6.79,39.21,2.5,2],[-26.2,28.05,3,1],[14.69,-17.44,2,1],[9.03,38.74,3,1],
+ [-33.87,151.21,3,1.5],[-37.81,144.96,2.5,1],[-41.29,174.78,2,.7]];
+const HOTSUM=HOT.reduce((s,h)=>s+h[3],0);
+const DEMO={
+ id:{w:38,ed:['iD 2.31.1','iD 2.31.1','Rapid 2.4.2'],n:[1,45],msg:['Ajout de bâtiments','Added sidewalks and crossings','Mise à jour des horaires d’ouverture','Fixed road name','Ajout d’une piste cyclable','New footpath through the park','Corrections de voirie après travaux','Added shop details','Gebäude ergänzt','Añadidos edificios','']},
+ josm:{w:20,ed:['JOSM/1.5 (19253 fr)','JOSM/1.5 (19253 en)'],n:[8,380],msg:['Correction de géométrie routière','Landuse and building alignment','Révision des relations de bus','Tracing buildings #hotosm-project','Updated turn restrictions','Railway tagging cleanup','Wald- und Wegenetz überarbeitet','Mise à jour des limites administratives']},
+ sc:{w:22,ed:['StreetComplete 60.1'],n:[1,9],msg:['Specify road surfaces','Add opening hours','Specify whether ways are lit','Add housenumbers','Specify crossing types','Add bench backrests','Specify building levels','Survey tactile paving']},
+ mob:{w:9,ed:['Vespucci 20.1','OsmAnd~ 4.8','Organic Maps android','Go Map!! 5.0','Every Door Android 6.0'],n:[1,5],msg:['Added a bench','Ajout d’une fontaine','New café','Updated phone number','Ajout d’un point d’eau','Added bicycle parking','']},
+ bot:{w:5,ed:['osmtools/2.3','PythonOsmApi/0.8','osm-revert'],n:[60,4200],msg:['Automated import of public address data','Import BAN : adresses','Mechanical edit: fixing deprecated tags','Revert of changeset (vandalism)','Bulk update of bus stop references'],wide:.35},
+ oth:{w:6,ed:['MapComplete 0.50','Potlatch 3','Level0 v1.3','OpenStop'],n:[1,20],msg:['Adding data with #MapComplete for theme #cyclofix','Mise à jour d’un arrêt de bus','Updated playground details','Edited tags','']}};
+const DEMOSUM=Object.values(DEMO).reduce((s,d)=>s+d.w,0);
+const NAMES=['mapeuse_liege','GrandPont','toto_carto','Wanderkarte','b-jazz-bot','JoséMapas','kartonaut','nyc_sidewalks','Lea B.','osm_ardennes','pedalier','Marek W','SunnyTrails','yuki_map','hot_mapper_tz','velo4000','Chlo-é','northern_lines','RueDuCarto','tagfixer','PlanB','mapa_livre','Noor','Sentier42','anika_r','GeoKiwi','le_cadastreur','Oskar','mina_maps','cartonaute'];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const gauss=()=>{let u=0;for(let i=0;i<4;i++)u+=Math.random();return(u-2)/.58};
+let demoId=0;
+function fake(){
+ let r=Math.random()*DEMOSUM,cat='id';for(const k of CATS){r-=DEMO[k].w;if(r<=0){cat=k;break}}
+ // Poids de chaque foyer modulé par son heure solaire locale : creux la nuit, pic en soirée.
+ const now=new Date(),utc=now.getUTCHours()+now.getUTCMinutes()/60;
+ const ws=HOT.map(x=>{const lh=((utc+x[1]/15)%24+24)%24,dd=Math.min(Math.abs(lh-20),24-Math.abs(lh-20));
+  return x[3]*(.06+(lh>=8&&lh<=23?.4:0)+.9*Math.exp(-dd*dd/12))});
+ let h=HOT[0];r=Math.random()*ws.reduce((a,b)=>a+b,0);for(let i=0;i<HOT.length;i++){r-=ws[i];if(r<=0){h=HOT[i];break}}
+ const m=DEMO[cat],lat=Math.max(-54,Math.min(72,h[0]+gauss()*h[2])),lon=((h[1]+gauss()*h[2]*1.4+540)%360)-180;
+ const n=Math.round(m.n[0]+Math.pow(Math.random(),2.2)*(m.n[1]-m.n[0]));
+ const wide=m.wide&&Math.random()<m.wide,sx=20+Math.random()*25,sy=10+Math.random()*12;
+ const tags={created_by:pick(m.ed)};
+ return{id:'demo'+(++demoId),demo:true,user:cat==='bot'?pick(['adresses-bot','tagfix_bot','import_helper']):pick(NAMES),msg:pick(m.msg),ed:edName(tags,cat),cat,n,lat,lon,
+  box:wide?[Math.max(-179,lon-sx),Math.max(-54,lat-sy),Math.min(179,lon+sx),Math.min(74,lat+sy)]:null,ts:Date.now()};
+}
+let demoTimer=0;
+function demoLoop(){
+ clearTimeout(demoTimer);if(mode!=='demo')return;
+ if(running&&!document.hidden)queue.push({at:performance.now(),d:fake()});
+ demoTimer=setTimeout(demoLoop,180-Math.log(1-Math.random())*720);
+}
+function setMode(m){
+ if(mode===m)return;mode=m;$('badge').hidden=m!=='demo';paintStatus();
+ if(m==='demo'){for(let i=0;i<10;i++)queue.push({at:performance.now()+i*220,d:fake()});demoLoop()}
+}
+// Émission : on rejoue la file au rythme prévu ; après une longue absence, on rattrape en silence.
+setInterval(()=>{
+ if(!running)return;const now=performance.now();let due=0;while(due<queue.length&&queue[due].at<=now)due++;
+ if(!due)return;const batch=queue.splice(0,due);
+ batch.forEach((q,i)=>showCs(q.d,i<batch.length-12));
+},120);
+setInterval(paintStats,1000);
+
+// ── libellés ─────────────────────────────────────────────────────────────
+function paintStatus(){
+ const st=$('st');st.className=!running?'':mode==='live'?'on':mode==='demo'?'demo':'';
+ $('stt').textContent=!running?L.stPaused:mode==='live'?L.stLive:mode==='demo'?L.stDemo:L.stWait;
+}
+function paintButtons(){
+ $('play').textContent=running?L.pause:L.resume;
+ $('snd').textContent=sound?L.sndOn:L.sndOff;$('snd').setAttribute('aria-pressed',String(sound));
+ $('lang').textContent=L.langBtn;$('lang').title=L.langTitle;$('lang').setAttribute('aria-label',L.langTitle);
+}
+function applyLang(){
+ L=I18N[lang];rootEl.lang=lang;document.title=L.title;
+ const md=document.querySelector('meta[name=description]');if(md)md.content=L.desc;
+ document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=L[e.dataset.i18n]);
+ document.querySelectorAll('[data-i18n-html]').forEach(e=>e.innerHTML=L[e.dataset.i18nHtml]); // chaînes internes, jamais de données distantes
+ document.querySelectorAll('[data-i18n-title]').forEach(e=>e.title=L[e.dataset.i18nTitle]);
+ cvF.setAttribute('aria-label',L.mapAria);paintZoom();
+ try{regionNames=new Intl.DisplayNames([lang],{type:'region'})}catch{regionNames=null}paintCountries(true);
+ buildEds();paintButtons();paintStatus();paintStats();
+ const d=isDark();$('theme').title=d?L.toLight:L.toDark;$('theme').setAttribute('aria-label',$('theme').title);
+}
+$('lang').onclick=()=>{lang=lang==='fr'?'en':'fr';store.set('cp-lang',lang);applyLang()};
+$('play').onclick=()=>{
+ running=!running;
+ if(running){if(pausedAt){pausedSum+=performance.now()-pausedAt;pausedAt=0}kick()}else pausedAt=performance.now();
+ if(running){const now=performance.now(),lag=queue.length?now-queue[0].at:0;if(lag>0)queue.forEach(q=>q.at+=lag)} // reprise sans rafale
+ paintButtons();paintStatus();
+};
+
+// ── démarrage ────────────────────────────────────────────────────────────
+applyLang();paintTheme();size();
+// ── zoom et déplacement ─────────────────────────────────────────────────
+let viewRaf=0;
+function setView(k,x,y){
+ k=Math.max(1,Math.min(KMAX,k));const m=1-1/k;
+ view.k=k;view.x=Math.max(0,Math.min(m,x));view.y=Math.max(0,Math.min(m,y));
+ fig.classList.toggle('zoomed',k>1.001);$('zreset').hidden=k<=1.001;$('zout').disabled=k<=1.001;$('zin').disabled=k>=KMAX-.001;
+ if(!viewRaf)viewRaf=requestAnimationFrame(()=>{viewRaf=0;redrawAll();if(typeof placeTip==='function')placeTip()});
+}
+// Zoom autour d'un point de l'écran (fx, fy en fraction du cadre) : ce point reste sous le doigt.
+function zoomAt(f,fx,fy){
+ const k=Math.max(1,Math.min(KMAX,view.k*f)),wx=view.x+fx/view.k,wy=view.y+fy/view.k;
+ setView(k,wx-fx/k,wy-fy/k);
+}
+const fpos=e=>{const r=fig.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+$('zin').onclick=()=>zoomAt(1.6,.5,.5);$('zout').onclick=()=>zoomAt(1/1.6,.5,.5);$('zreset').onclick=()=>setView(1,0,0);
+$('clear').onclick=()=>{dots.length=0;pulses.length=0;hideTip(true);cT.clearRect(0,0,W,H);cF.clearRect(0,0,W,H);kick()};
+let hintT=0;
+fig.addEventListener('wheel',e=>{
+ if(!(e.ctrlKey||e.metaKey)){ // la molette seule fait défiler la page
+  const h=$('zhint');h.textContent=/Mac|iPhone|iPad/.test(navigator.platform||'')?L.zHintMac:L.zHint;h.classList.add('on');clearTimeout(hintT);hintT=setTimeout(()=>h.classList.remove('on'),1400);return}
+ e.preventDefault();const[fx,fy]=fpos(e);zoomAt(Math.exp(-e.deltaY*(e.deltaMode?0.05:0.0022)),fx,fy);
+},{passive:false});
+fig.addEventListener('dblclick',e=>{const[fx,fy]=fpos(e);zoomAt(e.shiftKey?.5:2,fx,fy)});
+const ptrs=new Map();let pinch=null;
+fig.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'&&e.button)return;
+ ptrs.set(e.pointerId,fpos(e));downAt={x:e.clientX,y:e.clientY,moved:false};try{fig.setPointerCapture(e.pointerId)}catch{}
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||.001}}
+});
+fig.addEventListener('pointermove',e=>{
+ const prev=ptrs.get(e.pointerId);if(!prev){if(e.pointerType==='mouse'&&!pinned)hoverTip(e);return}
+ if(downAt&&Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y)>6){downAt.moved=true;if(!pinned)hideTip()}
+ const cur=fpos(e);ptrs.set(e.pointerId,cur);
+ if(ptrs.size===1){ // glisser : la carte suit le pointeur
+  if(view.k>1.001){fig.classList.add('drag');setView(view.k,view.x-(cur[0]-prev[0])/view.k,view.y-(cur[1]-prev[1])/view.k)}
+ }else if(ptrs.size===2&&pinch){
+  const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1])||.001;
+  zoomAt(d/pinch.d,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch.d=d}
+});
+const ptrEnd=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)fig.classList.remove('drag')};
+// ── infobulle sur les points ────────────────────────────────────────────
+let downAt=null,pinned=null;const tip=$('tip');
+function hitDot(e){
+ const r=fig.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,slack=e.pointerType==='mouse'?7:16;let best=null,bd=1e9;
+ for(let i=dots.length-1;i>=0;i--){const d=dots[i];if(!on[d.cat])continue;
+  const dd=Math.hypot(px(d.lon)-x,py(d.lat)-y);if(dd<Math.max(slack,radius(d.n)*.3+slack-2)&&dd<bd-1){best=d;bd=dd}}
+ return best;
+}
+function showTip(d,pin){
+ tip.textContent='';tip.style.setProperty('--c','var(--'+d.cat+')');
+ const b=document.createElement('b'),i=document.createElement('i');b.append(i,d.user||'?');
+ const m=document.createElement('span');m.className='m'+(d.msg?'':' none');m.textContent=d.msg||L.noMsg;
+ const meta=document.createElement('span');meta.className='d';
+ meta.textContent=[d.ed,L.changes(d.n),d.co?coName(d.co):fmtCoord(d.lat,d.lon),new Date(d.ts).toLocaleTimeString(L.locale,{hour:'2-digit',minute:'2-digit'})].concat(d.demo?[L.simulated]:[]).join(' · ');
+ tip.append(b,m,meta);
+ if(!d.demo&&/^\d+$/.test(String(d.id))){const a=document.createElement('a');a.href='https://www.openstreetmap.org/changeset/'+d.id;a.target='_blank';a.rel='noopener';a.textContent=L.tipOpen;tip.append(a)}
+ tip.hidden=false;tip.classList.toggle('pin',!!pin);tip._d=d;heldDot=d;placeTip();hl=d;hlEl=null;kick();
+}
+function placeTip(){
+ const d=tip._d;if(!d||tip.hidden)return;const x=px(d.lon),y=py(d.lat);
+ if(x<0||y<0||x>W||y>H){hideTip(true);return}
+ const w=tip.offsetWidth,h=tip.offsetHeight,g=14;
+ let l=x+g,t=y+g;if(l+w>W-8)l=x-g-w;if(t+h>H-8)t=y-g-h;
+ tip.style.translate=Math.max(8,Math.min(W-w-8,l))+'px '+Math.max(8,Math.min(H-h-8,t))+'px';
+}
+function hideTip(force){if(pinned&&!force)return;pinned=null;tip.hidden=true;tip._d=null;heldDot=null;if(hl){hl=null;kick()}}
+function hoverTip(e){const d=hitDot(e);fig.style.cursor=d?'pointer':'';if(d){if(tip._d!==d)showTip(d,false)}else hideTip()}
+fig.addEventListener('pointerleave',()=>{fig.style.cursor='';hideTip()});
+fig.addEventListener('pointerup',e=>{ // clic ou tap sans glisser : épingle l'infobulle
+ if(!downAt||downAt.moved||ptrs.size>1){downAt=null;return}downAt=null;
+ const d=hitDot(e);if(d){pinned=d;showTip(d,true)}else hideTip(true);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip(true)});
+fig.addEventListener('pointerup',ptrEnd);fig.addEventListener('pointercancel',ptrEnd);
+const VERSION='1.1.0';$('ver').textContent='v'+VERSION;
+function paintZoom(){$('totop').title=L.toTop;$('totop').setAttribute('aria-label',L.toTop);for(const[id,k]of[['zin','zIn'],['zout','zOut'],['zreset','zReset']]){$(id).title=L[k];$(id).setAttribute('aria-label',L[k])}}
+setView(1,0,0);
+if(window.ResizeObserver)new ResizeObserver(size).observe(fig);else window.addEventListener('resize',size);
+loadLand();loadCountries();poll();setInterval(poll,POLL);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode==='demo')demoLoop()});
+})();
+</script>
+</body>
+</html>
